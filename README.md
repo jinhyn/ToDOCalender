@@ -15,12 +15,13 @@
 
 ## 화면 미리보기
 
-대표 화면 캡처는 `docs/screenshots/`에 추가할 예정입니다. 현재 저장소에는 이미지 파일이 포함되어 있지 않으며, 배포 사이트에서 로그인 후 아래 화면을 캡처해 넣으면 됩니다.
+배포 사이트에서 로그인 후 확인한 대표 화면입니다.
 
-1. 로그인 후 메인 캘린더와 오늘 일정 요약
-2. 일정 추가 모달과 카카오 장소 검색
-3. 이동시간 경고 및 권장 출발시간
-4. 모바일 캘린더 화면
+![캘린더 화면](docs/screenshots/calendar.png)
+
+![카테고리와 빈 일정 화면](docs/screenshots/category-empty.png)
+
+![이동시간 경고 화면](docs/screenshots/event-warning.png)
 
 기획자 관점의 설명은 [Notion 서비스 기획서](https://app.notion.com/p/3d59041d50df81f8bf05c34c0b22?pvs=204)에서 확인할 수 있습니다.
 

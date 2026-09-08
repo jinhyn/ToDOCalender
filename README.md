@@ -13,16 +13,6 @@
 
 > Render Free 인스턴스는 일정 시간 요청이 없으면 sleep 상태가 될 수 있어 첫 요청이 느릴 수 있습니다.
 
-## 화면 미리보기
-
-배포 사이트에서 로그인 후 확인한 대표 화면입니다.
-
-![캘린더 화면](docs/screenshots/calendar.png)
-
-![카테고리와 빈 일정 화면](docs/screenshots/category-empty.png)
-
-![이동시간 경고 화면](docs/screenshots/event-warning.png)
-
 기획자 관점의 설명은 [Notion 서비스 기획서](https://app.notion.com/p/3d59041d50df81f8bf05c34c0b22?pvs=204)에서 확인할 수 있습니다.
 
 ---

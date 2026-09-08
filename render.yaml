@@ -6,6 +6,8 @@ services:
     buildCommand: pip install -r backend/requirements.txt && python backend/myserver/manage.py collectstatic --no-input && python backend/myserver/manage.py migrate
     startCommand: gunicorn --chdir backend/myserver myserver.wsgi:application
     envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.10"
       - key: DJANGO_SECRET_KEY
         generateValue: true
       - key: DJANGO_DEBUG
@@ -17,6 +19,20 @@ services:
           name: todo-calendar-db
           property: connectionString
       - key: DATABASE_SSL_REQUIRE
+        value: "true"
+      - key: DJANGO_SECURE_PROXY_SSL_HEADER
+        value: "true"
+      - key: DJANGO_SECURE_SSL_REDIRECT
+        value: "true"
+      - key: DJANGO_SESSION_COOKIE_SECURE
+        value: "true"
+      - key: DJANGO_CSRF_COOKIE_SECURE
+        value: "true"
+      - key: DJANGO_SECURE_HSTS_SECONDS
+        value: "31536000"
+      - key: DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS
+        value: "true"
+      - key: DJANGO_SECURE_HSTS_PRELOAD
         value: "true"
       - key: KAKAO_REST_API_KEY
         sync: false

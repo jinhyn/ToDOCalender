@@ -40,6 +40,9 @@ export default function TaskPopup({ show, onClose, onSave, categories, initialDa
     searchResults,
     handleSearchResultClick,
     clearLocation,
+    isMapSdkLoaded,
+    mapSdkError,
+    retryMapSdkLoad,
   } = useKakaoMap(show, initialData?.task);
 
   const taskId = initialData?.task?.id ?? null;
@@ -247,8 +250,10 @@ export default function TaskPopup({ show, onClose, onSave, categories, initialDa
               <div className="location-search"><input id="location-search" className="form-input" type="text" value={searchKeyword} onChange={(e) => setSearchKeyword(e.target.value)} placeholder="장소 이름을 입력하세요" autoComplete="off" /><button type="button" className="location-search-button" onClick={() => searchLocation(searchKeyword)}>검색</button></div>
               <div className="location-search-hint">장소 이름을 입력하면 검색 결과가 나타나요.</div>
 
+              {mapSdkError && <div className="map-sdk-error" role="alert"><span>{mapSdkError}</span>{!mapSdkError.includes('키가 설정되지 않아') && <button type="button" onClick={retryMapSdkLoad}>다시 시도</button>}</div>}
+
               {searchResults.length > 0 && searchKeyword.trim() !== locationName.trim() && <div className="location-search-panel"><div className="location-results-section"><div className="location-suggestion-heading">장소</div><div className="location-suggestion-list" role="listbox" aria-label="검색된 장소">{searchResults.map((res, i) => <button type="button" key={`${res.id || res.place_name}-${i}`} className="location-suggestion-item" onClick={() => { handleSearchResultClick(res); setSearchKeyword(res.place_name); }}><span className="location-suggestion-pin">📍</span><span className="location-suggestion-content"><strong>{res.place_name}</strong><small>{res.road_address_name || res.address_name}</small></span></button>)}</div></div></div>}
-              <div ref={mapRef} className="task-map" />
+              {!mapSdkError && <div ref={mapRef} className="task-map" aria-busy={!isMapSdkLoaded} />}
             </div>
           </div>
 

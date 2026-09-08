@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { notifyIfAuthRequired } from './authRequired';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/';
 
@@ -16,5 +17,13 @@ instance.interceptors.request.use((config) => {
   }
   return config;
 });
+
+instance.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    notifyIfAuthRequired(error);
+    return Promise.reject(error);
+  },
+);
 
 export default instance;

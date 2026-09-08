@@ -7,9 +7,10 @@ import TaskPopup from './components/TaskPopup';
 import ProductDashboard from './components/ProductDashboard';
 import { useKakaoAuth } from './hooks/useKakaoAuth';
 import './components/ProductStates.css';
+import { describeApiError } from './services/uiFeedback';
 
 export default function App() {
-  const { user, loginWithKakao, logout, isSdkLoaded: isKakaoAuthSdkLoaded } = useKakaoAuth();
+  const { user, loginWithKakao, logout, isSdkLoaded: isKakaoAuthSdkLoaded, sdkError, canRetrySdk, retrySdkLoad } = useKakaoAuth();
   const [filterTag, setFilterTag] = useState('전체');
   const [showPopup, setShowPopup] = useState(false);
   const [popupInitialData, setPopupInitialData] = useState(null);
@@ -20,8 +21,15 @@ export default function App() {
   const [isInitialLoading, setIsInitialLoading] = useState(false);
   const [initialLoadError, setInitialLoadError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [isOffline, setIsOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => localStorage.getItem('todo-calendar-departure-alerts') === 'true');
   const memoizedCategories = useMemo(() => apiCategories, [apiCategories]);
+  useEffect(() => {
+    const online = () => setIsOffline(false);
+    const offline = () => setIsOffline(true);
+    window.addEventListener('online', online); window.addEventListener('offline', offline);
+    return () => { window.removeEventListener('online', online); window.removeEventListener('offline', offline); };
+  }, []);
 
   const fetchCategories = useCallback(async () => { if (!user) return; const response = await api.get('categories/'); setApiCategories(response.data); }, [user]);
   const fetchTasks = useCallback(async () => {
@@ -49,7 +57,7 @@ export default function App() {
       await Promise.all([fetchCategories(), fetchTasks()]);
     } catch (error) {
       console.error('Initial data load failed', error);
-      setInitialLoadError('일정 정보를 불러오지 못했어요. 잠시 후 다시 시도해주세요.');
+      setInitialLoadError(describeApiError(error));
     } finally {
       setIsInitialLoading(false);
     }
@@ -103,7 +111,7 @@ export default function App() {
     const task = operationInfo.event.extendedProps.originalTask; const start = operationInfo.event.start; const end = operationInfo.event.end;
     if (!task?.id || !start) { operationInfo.revert(); return; }
     try { await api.patch(`tasks/${task.id}/`, { date: start.toISOString(), end: end ? end.toISOString() : null }); await fetchTasks(); }
-    catch (error) { operationInfo.revert(); console.error(`Calendar ${operationType} failed`, error); alert('일정 변경에 실패했습니다. 원래 위치로 되돌렸습니다.'); }
+    catch (error) { operationInfo.revert(); console.error(`Calendar ${operationType} failed`, error); alert(describeApiError(error)); }
   }, [fetchTasks]);
   const handleSaveTask = useCallback(async (taskData) => {
     try {
@@ -122,15 +130,15 @@ export default function App() {
       }
       await fetchTasks();
       setShowPopup(false);
-    } catch (error) { alert(`저장 실패: ${JSON.stringify(error.response?.data || error.message)}`); }
+    } catch (error) { alert(`저장 실패: ${describeApiError(error)}`); }
   }, [apiCategories, fetchTasks]);
   const handleDeleteTask = useCallback(async (taskId) => {
     if (!taskId || !window.confirm('정말로 삭제하시겠습니까?')) return;
-    try { await api.delete(`tasks/${taskId}/`); await fetchTasks(); setShowPopup(false); } catch (error) { console.error('Delete failed', error); alert('삭제에 실패했습니다.'); }
+    try { await api.delete(`tasks/${taskId}/`); await fetchTasks(); setShowPopup(false); } catch (error) { console.error('Delete failed', error); alert(describeApiError(error)); }
   }, [fetchTasks]);
   const handleDeleteCategory = useCallback(async (categoryId, categoryName) => {
     if (!categoryId) return; if (filterTag === categoryName) setFilterTag('전체');
-    try { await api.delete(`categories/${categoryId}/`); await Promise.all([fetchCategories(), fetchTasks()]); } catch (error) { console.error('Category delete failed', error); alert(`카테고리 삭제에 실패했습니다: ${JSON.stringify(error.response?.data || error.message)}`); }
+    try { await api.delete(`categories/${categoryId}/`); await Promise.all([fetchCategories(), fetchTasks()]); } catch (error) { console.error('Category delete failed', error); alert(describeApiError(error)); }
   }, [filterTag, fetchCategories, fetchTasks]);
   const handleUpdateCategory = useCallback(async (categoryId, values, previousName) => {
     const response = await api.patch(`categories/${categoryId}/`, values);
@@ -145,7 +153,7 @@ export default function App() {
     }
     if (typeof Notification === 'undefined') return alert('이 브라우저는 알림을 지원하지 않습니다.');
     const permission = await Notification.requestPermission();
-    if (permission !== 'granted') return alert('브라우저 알림 권한이 필요합니다.');
+    if (permission !== 'granted') return alert('브라우저 알림 권한이 필요합니다. 브라우저 사이트 설정에서 알림을 허용한 뒤 다시 시도해주세요.');
     localStorage.setItem('todo-calendar-departure-alerts', 'true');
     setNotificationsEnabled(true);
   }, [notificationsEnabled]);
@@ -156,8 +164,8 @@ export default function App() {
     return apiTasks.filter((task) => [task.title, task.locationName, task.tag].some((value) => String(value || '').toLowerCase().includes(normalizedSearch)));
   }, [apiTasks, normalizedSearch]);
   const warningByNextTaskId = useMemo(() => Object.fromEntries(travelWarnings.map((warning) => [warning.next_task_id, warning])), [travelWarnings]);
-  if (!isKakaoAuthSdkLoaded) return <div className="app-loading"><div className="loading-orb">✓</div><span>캘린더를 준비하고 있어요...</span></div>;
-  if (!user) return <KakaoAuthDisplay user={null} loginWithKakao={loginWithKakao} logout={logout} />;
+  if (!isKakaoAuthSdkLoaded && !sdkError) return <div className="app-loading"><div className="loading-orb">✓</div><span>캘린더를 준비하고 있어요...</span></div>;
+  if (!user) return <KakaoAuthDisplay user={null} loginWithKakao={loginWithKakao} logout={logout} error={sdkError} onRetry={canRetrySdk ? retrySdkLoad : null} isLoginReady={isKakaoAuthSdkLoaded} />;
 
   return (
     <div className="app-shell">
@@ -166,6 +174,7 @@ export default function App() {
         <KakaoAuthDisplay user={user} logout={logout} loginWithKakao={loginWithKakao} />
       </div></header>
       <main className="app-main">
+        {isOffline && <section className="product-state-card error" role="status" aria-live="polite"><div className="product-state-icon">⌁</div><div className="product-state-copy"><strong>인터넷 연결이 끊겼어요</strong><p>변경사항이 저장되지 않을 수 있어요. 연결을 복구한 뒤 다시 시도해주세요.</p></div><button type="button" className="product-state-action" onClick={loadInitialData}>다시 시도</button></section>}
         <section className="welcome-strip"><div><span className="welcome-kicker">오늘의 계획</span><h2>차근차근, 하나씩 해볼까요?</h2><p>일정을 정리하고 이동 시간까지 미리 확인해보세요.</p></div><div className="welcome-sun" aria-hidden="true">✦</div></section>
 
         {isInitialLoading && <section className="product-state-card" role="status" aria-live="polite"><div className="product-state-icon">↻</div><div><strong>일정을 불러오고 있어요</strong><p>첫 접속에서는 서버가 준비되는 데 잠시 걸릴 수 있어요.</p></div></section>}
@@ -173,7 +182,7 @@ export default function App() {
 
         {!isInitialLoading && !initialLoadError && (
           <>
-            <ProductDashboard tasks={apiTasks} plans={travelPlans} warnings={travelWarnings} searchQuery={searchQuery} onSearchChange={setSearchQuery} notificationsEnabled={notificationsEnabled} onToggleNotifications={toggleNotifications} />
+            <ProductDashboard tasks={apiTasks} plans={travelPlans} warnings={travelWarnings} searchQuery={searchQuery} onSearchChange={setSearchQuery} notificationsEnabled={notificationsEnabled} onToggleNotifications={toggleNotifications} onRefresh={loadInitialData} />
             <section className="category-section"><div className="section-heading"><div><h2>카테고리</h2><p>드래그해서 순서를 바꾸고, ⋯ 버튼에서 이름과 색상을 수정할 수 있어요</p></div><span className="section-badge">MY LIST</span></div>
               <CategoryManager categories={memoizedCategories} setFilterTag={setFilterTag} currentFilterTag={filterTag} reorderCategories={reorderCategories} addCategory={async (name, color) => { await api.post('categories/', { name, color }); await fetchCategories(); }} updateCategory={handleUpdateCategory} deleteCategory={handleDeleteCategory} />
             </section>

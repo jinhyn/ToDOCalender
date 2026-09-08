@@ -1,9 +1,12 @@
 import React, { useRef, useState } from 'react';
 import api from '../services/axios';
 import './ProductDashboard.css';
+import './ProductFeedback.css';
+import { describeApiError } from '../services/uiFeedback';
 
 export default function ProductDashboard({ tasks, plans = [], warnings, searchQuery, onSearchChange, notificationsEnabled, onToggleNotifications, onRefresh, onDeleteAccount }) {
   const [isImporting, setIsImporting] = useState(false);
+  const [feedback, setFeedback] = useState('');
   const fileInputRef = useRef(null);
   const today = localDateKey(new Date());
   const todayTasks = tasks
@@ -27,11 +30,11 @@ export default function ProductDashboard({ tasks, plans = [], warnings, searchQu
       if (!events.length) throw new Error('가져올 일정을 찾지 못했습니다.');
       await api.post('tasks/bulk/', { tasks: events });
       if (onRefresh) await onRefresh();
-      alert(`${events.length}개의 일정을 가져왔습니다. 장소 좌표가 없는 일정은 필요할 때 장소를 다시 선택해주세요.`);
+      setFeedback(`${events.length}개의 일정을 가져왔습니다. 장소 좌표가 없는 일정은 필요할 때 장소를 다시 선택해주세요.`);
       if (!onRefresh) window.location.reload();
     } catch (error) {
       const detail = error.response?.data?.errors || error.response?.data?.tasks;
-      alert(detail ? `가져오기 실패: ${JSON.stringify(detail)}` : (error.message || '캘린더 파일을 가져오지 못했습니다.'));
+      setFeedback(detail ? `가져오기 실패: ${JSON.stringify(detail)}` : `가져오기 실패: ${describeApiError(error)}`);
     } finally {
       setIsImporting(false);
     }
@@ -56,8 +59,8 @@ export default function ProductDashboard({ tasks, plans = [], warnings, searchQu
       } else {
         reload();
       }
-    } catch {
-      alert('앱 데이터를 삭제하지 못했습니다. 잠시 후 다시 시도해주세요.');
+    } catch (error) {
+      setFeedback(`앱 데이터를 삭제하지 못했습니다. ${describeApiError(error)}`);
     }
   };
 
@@ -86,11 +89,12 @@ export default function ProductDashboard({ tasks, plans = [], warnings, searchQu
         </button>
       </div>
       <div className="product-dashboard-actions">
-        <button type="button" onClick={() => exportIcs(tasks)}>ICS 내보내기</button>
+        <button type="button" onClick={() => { exportIcs(tasks); setFeedback(`${tasks.length}개의 일정을 ICS 파일로 내보냈습니다.`); }}>ICS 내보내기</button>
         <button type="button" onClick={() => fileInputRef.current?.click()} disabled={isImporting}>{isImporting ? '가져오는 중…' : 'ICS 가져오기'}</button>
         <button type="button" className="data-delete-action" onClick={deleteAccountData}>내 앱 데이터 삭제</button>
         <input ref={fileInputRef} type="file" accept=".ics,text/calendar" hidden onChange={importCalendar} />
       </div>
+      {feedback && <div className="product-feedback" role="status" aria-live="polite">{feedback}<button type="button" aria-label="메시지 닫기" onClick={() => setFeedback('')}>×</button></div>}
       <p className="product-dashboard-note">권장 출발은 앞으로 7일 안의 연속 일정 중 장소가 다른 경우 계산해요. 출발 알림은 현재 웹앱을 열어둔 동안 권장 출발 시각에 브라우저 알림으로 알려드려요. Google·Apple·Outlook 캘린더는 ICS 파일로 가져오거나 내보낼 수 있어요.</p>
     </section>
   );

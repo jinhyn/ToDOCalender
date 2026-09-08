@@ -1,0 +1,2 @@
+.product-feedback{display:flex;align-items:center;gap:8px;margin-top:9px;padding:9px 11px;border:1px solid #d7e5cd;border-radius:10px;background:#f7fbf4;color:#4d673f;font-size:11px;line-height:1.4}
+.product-feedback button{margin-left:auto;border:0;background:transparent;color:#687764;font-size:16px;cursor:pointer}

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { loadKakaoMapSdk } from '../services/kakaoSdk';
 
 const KAKAO_MAP_APP_KEY = import.meta.env.VITE_KAKAO_APP_KEY;
 
@@ -8,6 +9,8 @@ export function useKakaoMap(popupVisible, initialTaskData) {
   const markerInstanceRef = useRef(null);
 
   const [isMapSdkLoaded, setIsMapSdkLoaded] = useState(false);
+  const [mapSdkError, setMapSdkError] = useState('');
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [currentSelectedLocation, setCurrentSelectedLocation] = useState(null);
   const [currentLocationName, setCurrentLocationName] = useState('');
   const [searchResults, setSearchResults] = useState([]);
@@ -29,35 +32,24 @@ export function useKakaoMap(popupVisible, initialTaskData) {
 
   useEffect(() => {
     if (!KAKAO_MAP_APP_KEY) {
-      console.error('VITE_KAKAO_APP_KEY가 설정되지 않았습니다.');
+      setMapSdkError('카카오 JavaScript 키가 설정되지 않아 지도를 사용할 수 없습니다.');
       return;
     }
 
-    if (document.getElementById('kakao-map-sdk')) {
-      if (window.kakao && window.kakao.maps) {
-        window.kakao.maps.load(() => setIsMapSdkLoaded(true));
-      } else {
-        const checkKakaoMaps = setInterval(() => {
-          if (window.kakao && window.kakao.maps) {
-            clearInterval(checkKakaoMaps);
-            window.kakao.maps.load(() => setIsMapSdkLoaded(true));
-          }
-        }, 100);
-        return () => clearInterval(checkKakaoMaps);
-      }
-      return;
-    }
-
-    const mapScript = document.createElement('script');
-    mapScript.id = 'kakao-map-sdk';
-    mapScript.src = `//dapi.kakao.com/v2/maps/sdk.js?appkey=${KAKAO_MAP_APP_KEY}&libraries=services&autoload=false`;
-    mapScript.async = true;
-    mapScript.onload = () => {
-      window.kakao.maps.load(() => setIsMapSdkLoaded(true));
-    };
-    mapScript.onerror = () => console.error('카카오 맵 SDK 로드 실패');
-    document.body.appendChild(mapScript);
-  }, []);
+    let cancelled = false;
+    setIsMapSdkLoaded(false);
+    setMapSdkError('');
+    loadKakaoMapSdk(KAKAO_MAP_APP_KEY)
+      .then(() => window.kakao.maps.load(() => {
+        if (!cancelled) setIsMapSdkLoaded(true);
+      }))
+      .catch((error) => {
+        if (cancelled) return;
+        console.error('카카오 맵 SDK 로드 실패', error);
+        setMapSdkError('지도를 불러오지 못했습니다. 네트워크를 확인한 뒤 다시 시도해주세요.');
+      });
+    return () => { cancelled = true; };
+  }, [loadAttempt]);
 
   const initializeMap = useCallback(() => {
     if (!mapRef.current || !window.kakao || !window.kakao.maps) return;
@@ -197,5 +189,8 @@ export function useKakaoMap(popupVisible, initialTaskData) {
     setLocationName: setCurrentLocationName,
     clearLocation,
     handleSearchResultClick,
+    isMapSdkLoaded,
+    mapSdkError,
+    retryMapSdkLoad: () => setLoadAttempt((attempt) => attempt + 1),
   };
 }

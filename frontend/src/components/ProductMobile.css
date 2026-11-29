@@ -1,4 +1,8 @@
 @media (max-width: 700px) {
+  .form-input,.schedule-time-card .schedule-time-select,.category-name-input,.schedule-search input{font-size:16px}
+  .task-modal-close,.modal-button,.location-search-button{min-height:44px;min-width:44px}
+  .schedule-date-row{grid-template-columns:1fr}
+  .task-modal{overscroll-behavior:contain}.task-modal form{padding-bottom:calc(22px + env(safe-area-inset-bottom))}
   .app-header-inner{padding:12px 14px;gap:10px}.brand-eyebrow{display:none}.brand-lockup h1{font-size:17px}.brand-mark{width:34px;height:34px;border-radius:11px}.auth-user-name{display:none}.auth-logout-button{padding:7px 9px;font-size:11px}
   .app-main{padding:14px}.welcome-strip{min-height:auto;padding:18px;margin-bottom:14px;border-radius:18px}.welcome-strip h2{font-size:19px}.welcome-strip p{font-size:11px;line-height:1.5}.welcome-sun{width:44px;height:44px;border-radius:15px;font-size:21px}
   .category-section,.calendar-card{border-radius:17px}.category-section{padding:15px 14px 8px}.section-heading{align-items:center}.section-heading p{display:none}.category-form{flex-wrap:wrap}.category-name-input{flex:1 1 180px}.category-add-button{flex:1 0 72px}.category-color-trigger{min-width:68px}

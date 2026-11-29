@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import Select from 'react-select';
 import api from '../services/axios';
 import { useKakaoMap } from '../hooks/useKakaoMap';
+import { initialScheduleTimes, splitDateTime } from '../services/scheduleDateTime';
 import './LocationSuggestions.css';
 import './ScheduleTime.css';
 
@@ -10,13 +11,6 @@ const TIME_OPTIONS = Array.from({ length: 24 * 4 }, (_, index) => {
   const minute = String((index % 4) * 15).padStart(2, '0');
   return `${hour}:${minute}`;
 });
-
-function splitDateTime(value) {
-  if (!value) return { date: '', time: '' };
-  const localValue = value.slice(0, 16);
-  const [date = '', time = ''] = localValue.split('T');
-  return { date, time };
-}
 
 export default function TaskPopup({ show, onClose, onSave, categories, initialData }) {
   const [taskTitle, setTaskTitle] = useState('');
@@ -78,12 +72,7 @@ export default function TaskPopup({ show, onClose, onSave, categories, initialDa
       return;
     }
 
-    const now = new Date();
-    const localTime = new Date(now.getTime() - (now.getTimezoneOffset() * 60000)).toISOString().slice(0, 16);
-    const defaultStart = defaultDate ? `${defaultDate}T09:00` : localTime;
-    const defaultEnd = defaultDate ? `${defaultDate}T09:30` : localTime;
-    const start = splitDateTime(defaultStart);
-    const end = splitDateTime(defaultEnd);
+    const { start, end } = initialScheduleTimes(defaultDate);
 
     setTaskTitle('');
     setStartDate(start.date);
@@ -201,7 +190,11 @@ export default function TaskPopup({ show, onClose, onSave, categories, initialDa
 
               <div className="form-label-row"><label className="form-label">일정 시간</label><span className="form-help">15분 단위로 선택할 수 있어요</span></div>
               <div className="schedule-time-card">
-                <div className="schedule-selected-date"><span className="schedule-selected-date-icon" aria-hidden="true">▣</span><strong>{formatScheduleDateRange(startDate, endDate)}</strong><span>{taskId !== null ? '날짜 변경은 캘린더에서 일정을 이동해주세요.' : '선택한 날짜'}</span></div>
+                <div className="schedule-selected-date"><span className="schedule-selected-date-icon" aria-hidden="true">▣</span><strong>{formatScheduleDateRange(startDate, endDate)}</strong></div>
+                <div className="schedule-date-row">
+                  <label>시작 날짜<input className="form-input" type="date" required value={startDate} onChange={(e) => { setStartDate(e.target.value); if (startDate === endDate) setEndDate(e.target.value); }} /></label>
+                  <label>종료 날짜<input className="form-input" type="date" required min={startDate} value={endDate} onChange={(e) => setEndDate(e.target.value)} /></label>
+                </div>
                 <div className="schedule-time-row">
                   <div><span className="schedule-time-label">시작</span><select className="form-input schedule-time-select" value={startTime} onChange={(e) => setStartTime(e.target.value)} aria-label="시작 시간">{TIME_OPTIONS.map((time) => <option key={time} value={time}>{time}</option>)}</select></div>
                   <span className="schedule-arrow" aria-hidden="true">→</span>
@@ -247,7 +240,7 @@ export default function TaskPopup({ show, onClose, onSave, categories, initialDa
               </div>
 
               <label className="form-label" htmlFor="location-search">장소 검색</label>
-              <div className="location-search"><input id="location-search" className="form-input" type="text" value={searchKeyword} onChange={(e) => setSearchKeyword(e.target.value)} placeholder="장소 이름을 입력하세요" autoComplete="off" /><button type="button" className="location-search-button" onClick={() => searchLocation(searchKeyword)}>검색</button></div>
+              <div className="location-search"><input id="location-search" className="form-input" type="text" value={searchKeyword} onChange={(e) => setSearchKeyword(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (!e.nativeEvent.isComposing) searchLocation(searchKeyword); } }} placeholder="장소 이름을 입력하세요" autoComplete="off" enterKeyHint="search" /><button type="button" className="location-search-button" disabled={!isMapSdkLoaded || !searchKeyword.trim()} onClick={() => searchLocation(searchKeyword)}>검색</button></div>
               <div className="location-search-hint">장소 이름을 입력하면 검색 결과가 나타나요.</div>
 
               {mapSdkError && <div className="map-sdk-error" role="alert"><span>{mapSdkError}</span>{!mapSdkError.includes('키가 설정되지 않아') && <button type="button" onClick={retryMapSdkLoad}>다시 시도</button>}</div>}

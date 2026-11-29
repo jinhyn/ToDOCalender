@@ -207,3 +207,23 @@ class TravelWarningTests(APITestCase):
 
         self.assertEqual(warnings, [])
         request.assert_not_called()
+
+
+class KakaoTokenAuthenticationCacheTests(APITestCase):
+    def test_caches_kakao_user_lookup_for_repeated_bearer_token(self):
+        from django.core.cache import cache
+        from .authentication import KakaoTokenAuthentication
+
+        cache.clear()
+        with patch.object(
+            KakaoTokenAuthentication,
+            "_get_kakao_user",
+            return_value={"id": 999001, "kakao_account": {"profile": {"nickname": "Tester"}}},
+        ) as mock_lookup:
+            headers = {"HTTP_AUTHORIZATION": "Bearer test-cache-token-123"}
+            first = self.client.get(reverse("task-list"), **headers)
+            second = self.client.get(reverse("task-list"), **headers)
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        mock_lookup.assert_called_once_with("test-cache-token-123")

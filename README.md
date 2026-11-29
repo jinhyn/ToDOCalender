@@ -26,7 +26,7 @@
 | **Backend** | Python 3.12, Django 5.2, Django REST Framework 3.18, `django-cors-headers`, Gunicorn 23, WhiteNoise 6.12 |
 | **Database** | PostgreSQL (`psycopg2-binary`, `dj-database-url`, `conn_max_age=600`, SSL), 로컬 개발용 SQLite fallback |
 | **External API** | Kakao OAuth (`/v2/user/me`), Kakao Maps JS SDK (`services`), Kakao Mobility (`v1/directions`, `v1/future/directions`) |
-| **Infra / CI** | Vercel, Render (`render.yaml` Blueprint), GitHub Actions CI, Django Test Runner (27), `node --test` (6) |
+| **Infra / CI** | Vercel, Render (`render.yaml` Blueprint), GitHub Actions CI, Django Test Runner (28), `node --test` (9) |
 
 ---
 
@@ -174,14 +174,13 @@ npm run dev
 ```
 
 ### 테스트 & CI 현황
-- **Backend (`python manage.py test`):** 5개 파일 **27개 테스트** (사용자 격리, IDOR 차단, reorder·recurring·bulk 원자성, 7일 Horizon·과거/동일좌표 필터링, 프로덕션 `SECRET_KEY` fail-fast)
-- **Frontend (`npm test`):** 2개 파일 **6개 테스트** (`authRequired.test.js`, `kakaoSdk.test.js`)
+- **Backend (`python manage.py test`):** 5개 파일 **28개 테스트** (사용자 격리, IDOR 차단, Kakao 토큰 60초 TTL 캐싱, reorder·recurring·bulk 원자성, 7일 Horizon·과거/동일좌표 필터링, 프로덕션 `SECRET_KEY` fail-fast)
+- **Frontend (`npm test`):** 3개 파일 **9개 테스트** (`authRequired.test.js`, `kakaoSdk.test.js`, `scheduleDateTime.test.js`)
 - **GitHub Actions CI (`.github/workflows/ci.yml`):** Backend `check`·`test` 및 Frontend `npm ci`·`npm run build` 자동 검증
 
 ---
 
 ## 7. 기술 부채 및 향후 고도화 계획
-1. **인증 외부 호출 병목 (`todo/authentication.py`):** 매 요청 `kapi.kakao.com/v2/user/me` 동기 호출 → 자체 단기 JWT/세션 발급 또는 토큰 해시 기반 짧은 TTL 캐싱 도입.
+1. **인증 아키텍처 고도화 (`todo/authentication.py`):** 현재 SHA-256 토큰 해시 기반 60초 TTL 캐싱으로 반복 외부 호출을 완화했으며, 대규모 트래픽 확장 시 자체 단기 JWT/HttpOnly 세션 교환 방식으로 전환 가능.
 2. **길찾기 결과 캐싱 및 부분 실패 가시성 (`todo/travel.py`):** 동일 `(origin, destination, departure_bucket)` 캐싱 + API 실패 시 `partial_failure` 플래그로 UI 안내 추가.
-3. **프론트엔드 번들 최적화 (`frontend/package.json`):** 미사용 UI 의존성(`@mui/material`, `react-datepicker` 등) 정리 및 FullCalendar 코드 스플리팅.
-4. **제품 확장:** 백그라운드 Web Push 알림(현재는 웹앱 오픈 시 `setTimeout` 알림만 지원), ICS `RRULE`/`TZID` 지원, 모바일 터치 카테고리 정렬, 공통 Toast/Modal 통일, 초기 10~30명 실사용자 테스트([`docs/USER_TEST_PLAN.md`](docs/USER_TEST_PLAN.md)).
+3. **제품 확장:** 백그라운드 Web Push 알림(현재는 웹앱 오픈 시 `setTimeout` 알림만 지원), ICS `RRULE`/`TZID` 지원, 모바일 터치 카테고리 정렬, 공통 Toast/Modal 통일, 초기 10~30명 실사용자 테스트([`docs/USER_TEST_PLAN.md`](docs/USER_TEST_PLAN.md)).

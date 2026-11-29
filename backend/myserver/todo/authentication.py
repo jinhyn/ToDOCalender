@@ -1,12 +1,15 @@
+import hashlib
 import json
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from rest_framework import authentication, exceptions
 
 
 KAKAO_USER_INFO_URL = "https://kapi.kakao.com/v2/user/me"
+KAKAO_TOKEN_CACHE_TTL = 60
 
 
 class KakaoTokenAuthentication(authentication.BaseAuthentication):
@@ -21,7 +24,13 @@ class KakaoTokenAuthentication(authentication.BaseAuthentication):
         if not token:
             raise exceptions.AuthenticationFailed("Invalid bearer token.")
 
-        kakao_user = self._get_kakao_user(token)
+        cache_key = f"kakao_token_user:{hashlib.sha256(token.encode('utf-8')).hexdigest()}"
+        kakao_user = cache.get(cache_key)
+        if kakao_user is None:
+            kakao_user = self._get_kakao_user(token)
+            if kakao_user.get("id") is not None:
+                cache.set(cache_key, kakao_user, timeout=KAKAO_TOKEN_CACHE_TTL)
+
         kakao_id = kakao_user.get("id")
         if kakao_id is None:
             raise exceptions.AuthenticationFailed("Kakao user id is missing.")

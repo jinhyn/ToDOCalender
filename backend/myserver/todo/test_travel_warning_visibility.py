@@ -25,17 +25,17 @@ class TravelWarningVisibilityTests(TestCase):
 
     @patch("todo.travel._request_travel_time")
     def test_expired_next_schedule_does_not_create_warning(self, request):
-        now = timezone.now()
+        start_of_today = timezone.localtime(timezone.now()).replace(hour=0, minute=0, second=0, microsecond=0)
         previous = self._task(
             "지난 일정 1",
-            now - timedelta(hours=3),
-            now - timedelta(hours=2),
+            start_of_today - timedelta(hours=3),
+            start_of_today - timedelta(hours=2),
             '{"lat":37.5,"lng":126.9}',
         )
         next_task = self._task(
             "지난 일정 2",
-            now - timedelta(hours=1),
-            now - timedelta(minutes=30),
+            start_of_today - timedelta(hours=1),
+            start_of_today - timedelta(minutes=30),
             '{"lat":37.6,"lng":127.0}',
         )
 
@@ -99,14 +99,14 @@ class TravelWarningVisibilityTests(TestCase):
         now = timezone.now()
         previous = self._task(
             "먼 일정 1",
-            now + timedelta(days=8),
-            now + timedelta(days=8, hours=1),
+            now + timedelta(days=15),
+            now + timedelta(days=15, hours=1),
             '{"lat":37.5,"lng":126.9}',
         )
         next_task = self._task(
             "먼 일정 2",
-            now + timedelta(days=8, hours=2),
-            now + timedelta(days=8, hours=3),
+            now + timedelta(days=15, hours=2),
+            now + timedelta(days=15, hours=3),
             '{"lat":37.6,"lng":127.0}',
         )
 

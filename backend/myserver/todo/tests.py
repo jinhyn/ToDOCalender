@@ -7,7 +7,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from .models import Category, Task
-from .travel import calculate_travel_warnings
+from .travel import calculate_travel_plans, calculate_travel_warnings
 
 
 class UserDataIsolationTests(APITestCase):
@@ -260,6 +260,57 @@ class TravelWarningTests(APITestCase):
         self.assertEqual(response.data["plans"], [])
         self.assertEqual(response.data["warnings"], [])
         self.assertEqual(response.data["failed_segment_count"], 1)
+        request.assert_called_once()
+
+    @patch("todo.travel._request_travel_time", return_value={"duration": 3600, "distance": 10000})
+    def test_includes_earlier_today_tasks_and_excludes_yesterday_and_beyond_14_days(self, request):
+        now = timezone.now()
+        start_of_today = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
+        yesterday_prev = start_of_today - timedelta(hours=4)
+        yesterday_next = start_of_today - timedelta(hours=2)
+        today_prev = start_of_today + timedelta(minutes=1)
+        today_next = start_of_today + timedelta(minutes=2)
+        future_prev = now + timedelta(days=15)
+        future_next = now + timedelta(days=15, minutes=30)
+
+        yesterday_tasks = [
+            Task.objects.create(
+                user=self.user, title="어제1", date=yesterday_prev, end=yesterday_prev + timedelta(minutes=30),
+                location='{"lat":37.5,"lng":126.9}', location_name="어제출발",
+            ),
+            Task.objects.create(
+                user=self.user, title="어제2", date=yesterday_next, end=yesterday_next + timedelta(minutes=30),
+                location='{"lat":37.6,"lng":127.0}', location_name="어제도착",
+            ),
+        ]
+        today_task_1 = Task.objects.create(
+            user=self.user, title="오늘1", date=today_prev, end=today_prev + timedelta(minutes=1),
+            location='{"lat":37.5,"lng":126.9}', location_name="오늘출발",
+        )
+        today_task_2 = Task.objects.create(
+            user=self.user, title="오늘2", date=today_next, end=today_next + timedelta(minutes=30),
+            location='{"lat":37.6,"lng":127.0}', location_name="오늘도착",
+        )
+        future_tasks = [
+            Task.objects.create(
+                user=self.user, title="먼미래1", date=future_prev, end=future_prev + timedelta(minutes=15),
+                location='{"lat":37.5,"lng":126.9}', location_name="미래출발",
+            ),
+            Task.objects.create(
+                user=self.user, title="먼미래2", date=future_next, end=future_next + timedelta(minutes=30),
+                location='{"lat":37.6,"lng":127.0}', location_name="미래도착",
+            ),
+        ]
+
+        self.assertEqual(calculate_travel_plans(yesterday_tasks), [])
+        self.assertEqual(calculate_travel_plans(future_tasks), [])
+
+        plans = calculate_travel_plans([today_task_1, today_task_2])
+
+        self.assertEqual(plans.failed_segment_count, 0)
+        self.assertEqual(len(plans), 1)
+        self.assertEqual(plans[0]["next_task_id"], today_task_2.id)
+        self.assertTrue(plans[0]["requires_attention"])
         request.assert_called_once()
 
 

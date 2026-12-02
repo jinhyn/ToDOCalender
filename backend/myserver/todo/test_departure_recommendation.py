@@ -38,7 +38,8 @@ class DepartureRecommendationTests(TestCase):
 
     @patch("todo.travel._request_travel_time")
     def test_past_next_schedule_does_not_create_warning_or_route_call(self, request):
-        past_base = timezone.now().replace(second=0, microsecond=0) - timedelta(hours=3)
+        start_of_today = timezone.localtime(timezone.now()).replace(hour=0, minute=0, second=0, microsecond=0)
+        past_base = start_of_today - timedelta(hours=3)
         previous = Task.objects.create(
             user=self.user,
             title="지난 이전",

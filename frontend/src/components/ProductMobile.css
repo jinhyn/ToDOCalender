@@ -16,3 +16,11 @@
 @media (max-width: 420px) {
   .app-main{padding:10px}.welcome-strip{padding:15px}.welcome-sun{display:none}.section-badge{display:none}.category-color-popover{position:fixed;left:12px;right:12px;top:auto;bottom:20px;width:auto}.fc .fc-toolbar{justify-content:space-between}.fc .fc-toolbar-chunk:nth-child(2){order:-1;width:100%;justify-content:center}.fc .fc-button{min-height:40px;padding:6px 8px;font-size:.7rem}.schedule-selected-date{flex-wrap:wrap}.favorite-location-list{gap:5px}.task-modal form{padding-left:13px;padding-right:13px;padding-bottom:0}.modal-actions{margin-left:-13px;margin-right:-13px;padding-left:13px;padding-right:13px}
 }
+
+@media (max-width: 700px) {
+  .header-settings-button{min-height:40px;padding:8px 11px;font-size:12px}
+  .header-settings-popover{right:-8px;width:min(256px,calc(100vw - 24px))}
+  .inapp-departure-alert{flex-direction:column;align-items:stretch}
+  .inapp-departure-actions{justify-content:flex-end}
+  .inapp-departure-actions button{min-height:38px}
+}

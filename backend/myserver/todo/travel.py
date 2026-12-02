@@ -14,7 +14,7 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 KAKAO_DIRECTIONS_URL = "https://apis-navi.kakaomobility.com/v1/directions"
 KAKAO_FUTURE_DIRECTIONS_URL = "https://apis-navi.kakaomobility.com/v1/future/directions"
-TRAVEL_PLAN_HORIZON_DAYS = 7
+TRAVEL_PLAN_HORIZON_DAYS = 14
 TRAVEL_ROUTE_CACHE_TTL_SECONDS = 15 * 60
 TRAVEL_ROUTE_BUCKET_MINUTES = 10
 
@@ -140,11 +140,12 @@ def calculate_travel_plans(tasks, horizon_days=TRAVEL_PLAN_HORIZON_DAYS):
     plans = []
     failed_segment_count = 0
     now = timezone.now()
+    start_of_today = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
     horizon = now + timedelta(days=horizon_days)
     logger.info("Travel plan check: %s tasks", len(ordered))
 
     for previous, next_task in zip(ordered, ordered[1:]):
-        if next_task.date <= now or next_task.date > horizon:
+        if next_task.date < start_of_today or next_task.date > horizon:
             continue
         if not previous.end or not previous.location or not next_task.location:
             continue

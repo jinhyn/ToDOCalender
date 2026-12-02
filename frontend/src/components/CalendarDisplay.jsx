@@ -4,7 +4,7 @@ import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import interactionPlugin from '@fullcalendar/interaction';
 
-const CalendarDisplay = forwardRef(({ tasks, categories, filterTag, travelWarnings, onDateClick, onEventClick, onEventOperation }, ref) => {
+const CalendarDisplay = forwardRef(({ tasks, categories, filterTag, travelPlans, travelWarnings, onDateClick, onEventClick, onEventOperation }, ref) => {
   const calendarRefInternal = useRef(null);
 
   useImperativeHandle(ref, () => ({
@@ -25,7 +25,10 @@ const CalendarDisplay = forwardRef(({ tasks, categories, filterTag, travelWarnin
 
   const formatDuration = (seconds) => {
     const minutes = Math.max(0, Math.ceil((seconds || 0) / 60));
-    return `${minutes}분`;
+    if (minutes < 60) return `${minutes}분`;
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    return rest ? `${hours}시간 ${rest}분` : `${hours}시간`;
   };
 
   const getContrastingTextColor = (hexColor) => {
@@ -41,16 +44,15 @@ const CalendarDisplay = forwardRef(({ tasks, categories, filterTag, travelWarnin
   const events = filteredTasks.map((t) => {
     const cat = categories.find((c) => c.name === t.tag) || categories.find((c) => c.name === '일반');
     const travelWarning = travelWarnings?.[t.id] || null;
+    const travelPlan = travelPlans?.[t.id] || null;
     return {
       title: t.title,
       start: t.date,
       end: t.end,
-      allDay: false,
-      backgroundColor: cat?.color || '#3788d8',
-      borderColor: cat?.color || '#3788d8',
-      textColor: cat ? getContrastingTextColor(cat.color) : '#ffffff',
-      display: 'block',
-      extendedProps: { originalTask: t, locationName: t.locationName || '', travelWarning },
+      backgroundColor: cat ? cat.color : '#b8d7a6',
+      borderColor: travelWarning ? '#d9822b' : (cat ? cat.color : '#b8d7a6'),
+      textColor: cat ? getContrastingTextColor(cat.color) : '#24311f',
+      extendedProps: { originalTask: t, locationName: t.locationName || '', travelWarning, travelPlan },
     };
   });
 
@@ -60,6 +62,7 @@ const CalendarDisplay = forwardRef(({ tasks, categories, filterTag, travelWarnin
     const endTime = formatTime(eventInfo.event.end);
     const locationName = eventInfo.event.extendedProps.locationName;
     const travelWarning = eventInfo.event.extendedProps.travelWarning;
+    const travelPlan = eventInfo.event.extendedProps.travelPlan;
     const timeText = isMonthView ? `${startTime}${endTime ? ` - ${endTime}` : ''}` : eventInfo.timeText;
 
     return (
@@ -67,7 +70,18 @@ const CalendarDisplay = forwardRef(({ tasks, categories, filterTag, travelWarnin
         <div className="calendar-event-time">{timeText}</div>
         <div className="calendar-event-title">{eventInfo.event.title}</div>
         {locationName && <div className="calendar-event-location"><span aria-hidden="true">📍</span> {locationName}</div>}
-        {travelWarning && <div className="calendar-event-warning"><span aria-hidden="true">⚠️</span> 이동 {formatDuration(travelWarning.travel_seconds)} 필요</div>}
+        {travelWarning ? (
+          <div className="calendar-event-warning">
+            <span aria-hidden="true">⚠️</span>{' '}
+            {travelWarning.reason === 'overlap'
+              ? '일정 시간 겹침'
+              : `이동 ${formatDuration(travelWarning.travel_seconds)} · ${formatDuration(travelWarning.deficit_seconds)} 부족`}
+          </div>
+        ) : travelPlan?.reason === 'travel_time' ? (
+          <div className="calendar-event-travel">
+            <span aria-hidden="true">🚗</span> 이동 {formatDuration(travelPlan.travel_seconds)}
+          </div>
+        ) : null}
       </div>
     );
   };

@@ -1,11 +1,13 @@
 import json
 import logging
-from datetime import timedelta
+from datetime import UTC, timedelta
+from hashlib import sha256
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from django.conf import settings
+from django.core.cache import cache
 from django.utils import timezone
 
 
@@ -13,6 +15,29 @@ logger = logging.getLogger(__name__)
 KAKAO_DIRECTIONS_URL = "https://apis-navi.kakaomobility.com/v1/directions"
 KAKAO_FUTURE_DIRECTIONS_URL = "https://apis-navi.kakaomobility.com/v1/future/directions"
 TRAVEL_PLAN_HORIZON_DAYS = 7
+TRAVEL_ROUTE_CACHE_TTL_SECONDS = 15 * 60
+TRAVEL_ROUTE_BUCKET_MINUTES = 10
+
+
+class TravelPlanList(list):
+    """List of travel plans carrying partial-failure segment counts."""
+
+    def __init__(self, iterable=(), *, failed_segment_count: int = 0):
+        super().__init__(iterable)
+        self.failed_segment_count = failed_segment_count
+
+
+def _travel_cache_key(origin, destination, departure_time):
+    origin_key = f"{round(float(origin['lat']), 5)},{round(float(origin['lng']), 5)}"
+    dest_key = f"{round(float(destination['lat']), 5)},{round(float(destination['lng']), 5)}"
+    if departure_time is not None and departure_time > timezone.now():
+        dt_utc = departure_time.astimezone(UTC)
+        floored_minute = (dt_utc.minute // TRAVEL_ROUTE_BUCKET_MINUTES) * TRAVEL_ROUTE_BUCKET_MINUTES
+        bucket = dt_utc.replace(minute=floored_minute, second=0, microsecond=0).strftime("%Y%m%d%H%M")
+    else:
+        bucket = "current"
+    raw = f"{origin_key}|{dest_key}|{bucket}"
+    return f"kakao-route:{sha256(raw.encode('utf-8')).hexdigest()}"
 
 
 def _parse_location(value):
@@ -38,6 +63,11 @@ def _request_travel_time(origin, destination, departure_time=None):
     if not api_key:
         logger.warning("Travel warning skipped: KAKAO_REST_API_KEY is not configured")
         return None
+
+    cache_key = _travel_cache_key(origin, destination, departure_time)
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
 
     use_future = departure_time is not None and departure_time > timezone.now()
     url = KAKAO_FUTURE_DIRECTIONS_URL if use_future else KAKAO_DIRECTIONS_URL
@@ -73,7 +103,9 @@ def _request_travel_time(origin, destination, departure_time=None):
         if duration is None:
             logger.warning("Kakao directions response has no duration")
             return None
-        return {"duration": int(duration), "distance": int(distance or 0)}
+        result = {"duration": int(duration), "distance": int(distance or 0)}
+        cache.set(cache_key, result, timeout=TRAVEL_ROUTE_CACHE_TTL_SECONDS)
+        return result
     except HTTPError as exc:
         logger.error("Kakao directions HTTP %s", exc.code)
         return None
@@ -106,6 +138,7 @@ def calculate_travel_plans(tasks, horizon_days=TRAVEL_PLAN_HORIZON_DAYS):
     """
     ordered = sorted(tasks, key=lambda task: (task.date, task.id))
     plans = []
+    failed_segment_count = 0
     now = timezone.now()
     horizon = now + timedelta(days=horizon_days)
     logger.info("Travel plan check: %s tasks", len(ordered))
@@ -142,6 +175,7 @@ def calculate_travel_plans(tasks, horizon_days=TRAVEL_PLAN_HORIZON_DAYS):
 
         route = _request_travel_time(previous_location, next_location, previous.end)
         if not route:
+            failed_segment_count += 1
             continue
 
         recommended_departure_at = next_task.date - timedelta(seconds=route["duration"])
@@ -157,8 +191,8 @@ def calculate_travel_plans(tasks, horizon_days=TRAVEL_PLAN_HORIZON_DAYS):
             "reason": "travel_time",
         })
 
-    logger.info("Travel plan result: %s plans", len(plans))
-    return plans
+    logger.info("Travel plan result: %s plans, failed_segments=%s", len(plans), failed_segment_count)
+    return TravelPlanList(plans, failed_segment_count=failed_segment_count)
 
 
 def calculate_travel_warnings(tasks):

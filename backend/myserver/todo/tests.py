@@ -208,6 +208,60 @@ class TravelWarningTests(APITestCase):
         self.assertEqual(warnings, [])
         request.assert_not_called()
 
+    def test_travel_route_cache_reuses_result_within_same_10min_bucket(self):
+        import json
+        from urllib.error import URLError
+        from django.core.cache import cache
+        from django.test import override_settings
+        from .travel import _request_travel_time
+
+        cache.clear()
+        origin = {"lat": 37.501234, "lng": 127.001234}
+        destination = {"lat": 37.511234, "lng": 127.021234}
+        departure = timezone.now().replace(minute=12, second=0, microsecond=0) + timedelta(hours=2)
+        same_bucket_departure = departure.replace(minute=18)
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return json.dumps({"routes": [{"summary": {"duration": 900, "distance": 4200}}]}).encode("utf-8")
+
+        with override_settings(KAKAO_REST_API_KEY="test-kakao-key"):
+            with patch("todo.travel.urlopen", return_value=FakeResponse()) as mock_urlopen:
+                first = _request_travel_time(origin, destination, departure)
+                second = _request_travel_time(origin, destination, same_bucket_departure)
+
+            self.assertEqual(first, {"duration": 900, "distance": 4200})
+            self.assertEqual(second, {"duration": 900, "distance": 4200})
+            mock_urlopen.assert_called_once()
+
+            other_dest = {"lat": 37.555, "lng": 127.055}
+            with patch("todo.travel.urlopen", side_effect=URLError("timeout")) as mock_error_urlopen:
+                failed_first = _request_travel_time(origin, other_dest, departure)
+                failed_second = _request_travel_time(origin, other_dest, departure)
+
+            self.assertIsNone(failed_first)
+            self.assertIsNone(failed_second)
+            self.assertEqual(mock_error_urlopen.call_count, 2)
+
+    @patch("todo.travel._request_travel_time", return_value=None)
+    def test_travel_warnings_endpoint_reports_failed_segment_count(self, request):
+        self._task("이전 일정", 30, 60, '{"lat":37.5,"lng":126.9}', "출발지")
+        self._task("다음 일정", 90, 120, '{"lat":37.6,"lng":127.0}', "목적지")
+
+        response = self.client.get(reverse("task-travel-warnings"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["plans"], [])
+        self.assertEqual(response.data["warnings"], [])
+        self.assertEqual(response.data["failed_segment_count"], 1)
+        request.assert_called_once()
+
 
 class KakaoTokenAuthenticationCacheTests(APITestCase):
     def test_caches_kakao_user_lookup_for_repeated_bearer_token(self):

@@ -1,3 +1,26 @@
+export const TIME_OPTIONS = Array.from({ length: 24 * 4 }, (_, index) => {
+  const hour = String(Math.floor(index / 4)).padStart(2, '0');
+  const minute = String((index % 4) * 15).padStart(2, '0');
+  return `${hour}:${minute}`;
+});
+
+export function buildTimeOptions(...extraTimes) {
+  const options = new Set(TIME_OPTIONS);
+  for (const value of extraTimes) {
+    if (typeof value === 'string' && /^\d{2}:\d{2}$/.test(value)) {
+      options.add(value);
+    }
+  }
+  return Array.from(options).sort();
+}
+
+export function toIsoScheduleDateTime(date, time) {
+  if (!date || !time) return null;
+  const parsed = new Date(`${date}T${time}`);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toISOString();
+}
+
 export function splitDateTime(value) {
   if (!value) return { date: '', time: '' };
   const parsed = new Date(value);

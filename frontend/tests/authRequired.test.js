@@ -8,9 +8,10 @@ test('Kakao domain errors explain the registered JavaScript domain fix', () => {
   assert.match(describeKakaoError({ error: 'KOE009' }), /localhost/);
 });
 
-test('API errors distinguish offline and server failures with retry guidance', () => {
+test('API errors distinguish offline, gateway unavailable, and server 500 failures', () => {
   assert.match(describeApiError({ request: {}, message: 'Network Error' }), /인터넷 연결/);
   assert.match(describeApiError({ response: { status: 503 } }), /서버가 응답하지 않아요/);
+  assert.match(describeApiError({ response: { status: 500 } }), /서버에서 일시적인 오류가 발생했어요/);
 });
 
 test('401 and 403 responses emit auth-required exactly once', () => {

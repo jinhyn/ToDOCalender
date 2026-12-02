@@ -121,6 +121,20 @@ export default function CategoryManager({
     }
   };
 
+  const moveCategory = async (categoryId, direction) => {
+    const currentIndex = categories.findIndex((category) => category.id === categoryId);
+    const targetIndex = currentIndex + direction;
+    if (currentIndex < 0 || targetIndex < 0 || targetIndex >= categories.length) return;
+    const reordered = [...categories];
+    const [moved] = reordered.splice(currentIndex, 1);
+    reordered.splice(targetIndex, 0, moved);
+    try {
+      await reorderCategories(reordered);
+    } catch {
+      alert('카테고리 순서 저장에 실패했습니다.');
+    }
+  };
+
   return (
     <>
       <div className="category-form">
@@ -129,7 +143,7 @@ export default function CategoryManager({
           type="text"
           value={newCategoryName}
           onChange={(e) => setNewCategoryName(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') handleAddClick(); }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleAddClick(); }}
           placeholder="새 카테고리 이름"
           aria-label="새 카테고리 이름"
         />
@@ -174,17 +188,36 @@ export default function CategoryManager({
       </div>
 
       <div className="category-bar">
+        {categories.length > 0 && (
+          <button
+            type="button"
+            className="category-chip"
+            aria-pressed={currentFilterTag === '전체'}
+            onClick={() => setFilterTag('전체')}
+            style={{
+              backgroundColor: '#EDF5E4',
+              color: '#24311F',
+              padding: '8px 12px',
+              borderRadius: 999,
+              border: currentFilterTag === '전체' ? '2px solid #111827' : '1px solid #C7D7BA',
+              cursor: 'pointer',
+            }}
+          >
+            <span>전체</span>
+          </button>
+        )}
         {categories.map((cat) => (
           <button
             key={cat.id || cat.name}
             type="button"
             className="category-chip"
+            aria-pressed={currentFilterTag === cat.name}
             draggable={cat.name !== '전체'}
             onDragStart={(event) => handleDragStart(event, cat.id)}
             onDragOver={(event) => handleDragOver(event, cat.id)}
             onDrop={(event) => handleDrop(event, cat.id)}
             onDragEnd={clearDragState}
-            onClick={() => setFilterTag(cat.name)}
+            onClick={() => setFilterTag(currentFilterTag === cat.name ? '전체' : cat.name)}
             style={{
               backgroundColor: cat.color || '#eee',
               color: getContrastingTextColor(cat.color),
@@ -232,9 +265,33 @@ export default function CategoryManager({
             className="category-name-input"
             value={editName}
             onChange={(e) => setEditName(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') handleEditSave(); }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleEditSave(); }}
             aria-label="수정할 카테고리 이름"
           />
+
+          {categories.length > 1 && (
+            <div className="category-reorder-row">
+              <span>표시 순서</span>
+              <div>
+                <button
+                  type="button"
+                  className="category-reorder-button"
+                  onClick={() => moveCategory(editingCategory.id, -1)}
+                  disabled={categories.findIndex((c) => c.id === editingCategory.id) <= 0}
+                >
+                  ← 앞으로
+                </button>
+                <button
+                  type="button"
+                  className="category-reorder-button"
+                  onClick={() => moveCategory(editingCategory.id, 1)}
+                  disabled={categories.findIndex((c) => c.id === editingCategory.id) >= categories.length - 1}
+                >
+                  뒤로 →
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="category-edit-colors" aria-label="카테고리 색상">
             {CATEGORY_COLORS.map((color) => (

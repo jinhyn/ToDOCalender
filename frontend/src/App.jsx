@@ -18,6 +18,7 @@ export default function App() {
   const [apiTasks, setApiTasks] = useState([]);
   const [travelPlans, setTravelPlans] = useState([]);
   const [travelWarnings, setTravelWarnings] = useState([]);
+  const [failedTravelSegments, setFailedTravelSegments] = useState(0);
   const [isInitialLoading, setIsInitialLoading] = useState(false);
   const [initialLoadError, setInitialLoadError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -43,10 +44,12 @@ export default function App() {
       const response = await api.get('tasks/travel-warnings/');
       setTravelPlans(response.data?.plans || []);
       setTravelWarnings(response.data?.warnings || []);
+      setFailedTravelSegments(Number(response.data?.failed_segment_count || 0));
     } catch (error) {
       console.warn('Travel plan check failed', error);
       setTravelPlans([]);
       setTravelWarnings([]);
+      setFailedTravelSegments(0);
     }
   }, [user]);
   const loadInitialData = useCallback(async () => {
@@ -68,6 +71,7 @@ export default function App() {
       setApiTasks([]);
       setTravelPlans([]);
       setTravelWarnings([]);
+      setFailedTravelSegments(0);
       setFilterTag('전체');
       setSearchQuery('');
       setInitialLoadError('');
@@ -81,6 +85,7 @@ export default function App() {
     else {
       setTravelPlans([]);
       setTravelWarnings([]);
+      setFailedTravelSegments(0);
     }
   }, [user, apiTasks, fetchTravelData]);
 
@@ -182,13 +187,13 @@ export default function App() {
 
         {!isInitialLoading && !initialLoadError && (
           <>
-            <ProductDashboard tasks={apiTasks} plans={travelPlans} warnings={travelWarnings} searchQuery={searchQuery} onSearchChange={setSearchQuery} notificationsEnabled={notificationsEnabled} onToggleNotifications={toggleNotifications} onRefresh={loadInitialData} />
+            <ProductDashboard tasks={apiTasks} plans={travelPlans} warnings={travelWarnings} failedSegmentCount={failedTravelSegments} searchQuery={searchQuery} onSearchChange={setSearchQuery} notificationsEnabled={notificationsEnabled} onToggleNotifications={toggleNotifications} onRefresh={loadInitialData} />
             <section className="category-section"><div className="section-heading"><div><h2>카테고리</h2><p>드래그해서 순서를 바꾸고, ⋯ 버튼에서 이름과 색상을 수정할 수 있어요</p></div><span className="section-badge">MY LIST</span></div>
               <CategoryManager categories={memoizedCategories} setFilterTag={setFilterTag} currentFilterTag={filterTag} reorderCategories={reorderCategories} addCategory={async (name, color) => { await api.post('categories/', { name, color }); await fetchCategories(); }} updateCategory={handleUpdateCategory} deleteCategory={handleDeleteCategory} />
             </section>
             {travelWarnings.length > 0 && <section className="travel-warning-panel" aria-label="이동시간 경고"><div className="travel-warning-heading"><span className="travel-warning-icon">!</span><div><strong>이동시간을 조금 확인해주세요</strong><div className="travel-warning-subtitle">앞으로 예정된 일정 중 이동할 시간이 부족한 경우만 보여드려요.</div></div></div><div className="travel-warning-list">{travelWarnings.slice(0, 3).map((warning) => <div className="travel-warning-item" key={`${warning.previous_task_id}-${warning.next_task_id}`}><div><strong>{warning.previous_title}</strong><span className="warning-arrow">→</span><strong>{warning.next_title}</strong></div><span className="travel-warning-date">{formatScheduleDate(warning.next_start)}</span>{warning.reason === 'overlap' ? <span>일정 시간이 겹칩니다.</span> : <><span>이동 예상 {formatDuration(warning.travel_seconds)} · 이동 가능 {formatDuration(warning.available_seconds)} · <b>{formatDuration(warning.deficit_seconds)} 부족</b></span>{warning.recommended_departure_at && <span><b>권장 출발 {formatScheduleDate(warning.recommended_departure_at)}</b></span>}</>}</div>)}</div></section>}
-            {apiTasks.length === 0 && <section className="product-state-card empty"><div className="product-state-icon">＋</div><div className="product-state-copy"><strong>아직 등록된 일정이 없어요</strong><p>첫 일정을 만들고 장소를 등록하면 이동시간까지 함께 확인할 수 있어요.</p></div><button type="button" className="product-state-action" onClick={() => { setPopupInitialData({ defaultDate: todayLocalDate() }); setShowPopup(true); }}>첫 일정 추가</button></section>}
-            {apiTasks.length > 0 && visibleTasks.length === 0 && <section className="product-state-card empty"><div className="product-state-icon">⌕</div><div className="product-state-copy"><strong>검색 결과가 없어요</strong><p>일정 제목, 장소 또는 카테고리 이름으로 다시 검색해보세요.</p></div></section>}
+            {apiTasks.length === 0 && !normalizedSearch && <section className="product-state-card empty"><div className="product-state-icon">＋</div><div className="product-state-copy"><strong>아직 등록된 일정이 없어요</strong><p>첫 일정을 만들고 장소를 등록하면 이동시간까지 함께 확인할 수 있어요.</p></div><button type="button" className="product-state-action" onClick={() => { setPopupInitialData({ defaultDate: todayLocalDate() }); setShowPopup(true); }}>첫 일정 추가</button></section>}
+            {normalizedSearch && visibleTasks.length === 0 && <section className="product-state-card empty"><div className="product-state-icon">⌕</div><div className="product-state-copy"><strong>검색 결과가 없어요</strong><p>일정 제목, 장소 또는 카테고리 이름으로 다시 검색해보세요.</p></div><button type="button" className="product-state-action" onClick={() => setSearchQuery('')}>검색어 지우기</button></section>}
             <section className="calendar-card"><CalendarDisplay tasks={visibleTasks} categories={memoizedCategories} filterTag={filterTag} travelWarnings={warningByNextTaskId}
               onDateClick={(info) => { setPopupInitialData({ defaultDate: info.dateStr }); setShowPopup(true); }}
               onEventClick={(info) => { const task = info.event.extendedProps.originalTask; setPopupInitialData({ task, onDelete: handleDeleteTask, travelWarning: warningByNextTaskId[task.id] }); setShowPopup(true); }} onEventOperation={handleEventOperation} /></section>

@@ -12,7 +12,10 @@ export function describeKakaoError(error) {
 export function describeApiError(error) {
   if (!error?.response) return '인터넷 연결을 확인해주세요. 연결되면 다시 시도할 수 있습니다.';
   const status = error.response.status;
-  if (status >= 500) return '서버가 응답하지 않아요. 잠시 후 다시 시도해주세요.';
+  if (status === 502 || status === 503 || status === 504) {
+    return '서버가 응답하지 않아요. 잠시 후 다시 시도해주세요.';
+  }
+  if (status >= 500) return '서버에서 일시적인 오류가 발생했어요. 잠시 후 다시 시도해주세요.';
   if (status === 401 || status === 403) return '로그인이 만료되었어요. 카카오로 다시 로그인해주세요.';
   return error.response.data?.detail || '요청을 처리하지 못했어요. 다시 시도해주세요.';
 }

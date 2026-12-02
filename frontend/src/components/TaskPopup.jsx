@@ -1,18 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Select from 'react-select';
 import api from '../services/axios';
 import { useKakaoMap } from '../hooks/useKakaoMap';
-import { initialScheduleTimes, splitDateTime } from '../services/scheduleDateTime';
+import {
+  buildTimeOptions,
+  initialScheduleTimes,
+  splitDateTime,
+  toIsoScheduleDateTime,
+} from '../services/scheduleDateTime';
 import './LocationSuggestions.css';
 import './ScheduleTime.css';
 
-const TIME_OPTIONS = Array.from({ length: 24 * 4 }, (_, index) => {
-  const hour = String(Math.floor(index / 4)).padStart(2, '0');
-  const minute = String((index % 4) * 15).padStart(2, '0');
-  return `${hour}:${minute}`;
-});
-
 export default function TaskPopup({ show, onClose, onSave, categories, initialData }) {
+  const titleInputRef = useRef(null);
   const [taskTitle, setTaskTitle] = useState('');
   const [startDate, setStartDate] = useState('');
   const [startTime, setStartTime] = useState('');
@@ -46,6 +46,30 @@ export default function TaskPopup({ show, onClose, onSave, categories, initialDa
   const taskCategory = initialData?.task?.category_detail?.name ?? '일반';
   const defaultDate = initialData?.defaultDate ?? '';
   const travelWarning = initialData?.travelWarning;
+
+  useEffect(() => {
+    if (!show) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    const frameId = window.requestAnimationFrame(() => {
+      titleInputRef.current?.focus();
+    });
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+      window.cancelAnimationFrame(frameId);
+    };
+  }, [show, onClose]);
 
   useEffect(() => {
     if (!show) return;
@@ -134,17 +158,17 @@ export default function TaskPopup({ show, onClose, onSave, categories, initialDa
     e?.preventDefault();
     if (!taskTitle.trim()) return alert('일정 제목을 입력해주세요.');
 
-    const startValue = `${startDate}T${startTime}`;
-    const endValue = `${endDate}T${endTime}`;
-    if (!startDate || !endDate || !startTime || !endTime || new Date(endValue) < new Date(startValue)) {
+    const startIso = toIsoScheduleDateTime(startDate, startTime);
+    const endIso = toIsoScheduleDateTime(endDate, endTime);
+    if (!startIso || !endIso || new Date(endIso) < new Date(startIso)) {
       return alert('종료 시간은 시작 시간보다 빠를 수 없습니다.');
     }
 
     onSave({
       id: taskId,
       title: taskTitle.trim(),
-      date: startValue,
-      end: endValue,
+      date: startIso,
+      end: endIso,
       tag,
       location: selectedLocation || null,
       locationName: selectedLocation ? locationName.trim() : '',
@@ -161,13 +185,14 @@ export default function TaskPopup({ show, onClose, onSave, categories, initialDa
   if (!show) return null;
 
   const selectOptions = categories.filter((cat) => cat.name !== '전체').map((cat) => ({ value: cat.name, label: cat.name }));
+  const timeOptions = buildTimeOptions(startTime, endTime);
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="task-modal" role="dialog" aria-modal="true" aria-labelledby="task-modal-title">
         <div className="task-modal-header">
           <div><div className="task-modal-eyebrow">CALENDAR</div><h3 id="task-modal-title">{taskId !== null ? '일정 수정' : '새 일정 추가'}</h3></div>
-          <button type="button" className="task-modal-close" onClick={onClose} aria-label="닫기">×</button>
+          <button type="button" className="task-modal-close" onClick={onClose} aria-label="일정 창 닫기">×</button>
         </div>
 
         <form onSubmit={handleSubmit}>
@@ -183,10 +208,19 @@ export default function TaskPopup({ show, onClose, onSave, categories, initialDa
             <div className="form-section">
               <div className="form-section-heading">일정 정보</div>
               <label className="form-label" htmlFor="task-title">제목</label>
-              <input id="task-title" className="form-input" type="text" value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} placeholder="할 일 제목" />
+              <input ref={titleInputRef} id="task-title" className="form-input" type="text" value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} placeholder="할 일 제목" />
 
-              <label className="form-label">카테고리</label>
-              <Select options={selectOptions} value={selectOptions.find((o) => o.value === tag)} onChange={(opt) => setTag(opt?.value || '일반')} styles={{ control: (base) => ({ ...base, borderRadius: 10, borderColor: '#d9e0d6', minHeight: 42 }) }} />
+              <label className="form-label" htmlFor="task-category">카테고리</label>
+              <Select
+                inputId="task-category"
+                options={selectOptions}
+                value={selectOptions.find((o) => o.value === tag) || null}
+                onChange={(opt) => setTag(opt?.value || '일반')}
+                placeholder="카테고리 선택"
+                noOptionsMessage={() => '등록된 카테고리가 없어요'}
+                isClearable
+                styles={{ control: (base) => ({ ...base, borderRadius: 10, borderColor: '#d9e0d6', minHeight: 42 }) }}
+              />
 
               <div className="form-label-row"><label className="form-label">일정 시간</label><span className="form-help">15분 단위로 선택할 수 있어요</span></div>
               <div className="schedule-time-card">
@@ -196,9 +230,9 @@ export default function TaskPopup({ show, onClose, onSave, categories, initialDa
                   <label>종료 날짜<input className="form-input" type="date" required min={startDate} value={endDate} onChange={(e) => setEndDate(e.target.value)} /></label>
                 </div>
                 <div className="schedule-time-row">
-                  <div><span className="schedule-time-label">시작</span><select className="form-input schedule-time-select" value={startTime} onChange={(e) => setStartTime(e.target.value)} aria-label="시작 시간">{TIME_OPTIONS.map((time) => <option key={time} value={time}>{time}</option>)}</select></div>
+                  <div><span className="schedule-time-label">시작</span><select className="form-input schedule-time-select" value={startTime} onChange={(e) => setStartTime(e.target.value)} aria-label="시작 시간">{timeOptions.map((time) => <option key={time} value={time}>{time}</option>)}</select></div>
                   <span className="schedule-arrow" aria-hidden="true">→</span>
-                  <div><span className="schedule-time-label">종료</span><select className="form-input schedule-time-select" value={endTime} onChange={(e) => setEndTime(e.target.value)} aria-label="종료 시간">{TIME_OPTIONS.map((time) => <option key={time} value={time}>{time}</option>)}</select></div>
+                  <div><span className="schedule-time-label">종료</span><select className="form-input schedule-time-select" value={endTime} onChange={(e) => setEndTime(e.target.value)} aria-label="종료 시간">{timeOptions.map((time) => <option key={time} value={time}>{time}</option>)}</select></div>
                 </div>
                 <div className="schedule-quick-actions">{[30, 60, 90].map((minutes) => <button key={minutes} type="button" onClick={() => applyDuration(minutes, startDate, startTime, setEndDate, setEndTime)}>{minutes}분</button>)}</div>
               </div>

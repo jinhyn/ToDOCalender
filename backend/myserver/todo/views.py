@@ -150,12 +150,22 @@ class TaskViewSet(viewsets.ModelViewSet):
         logger.info("Travel plan check: task_count=%d", len(tasks))
 
         if len(tasks) < 2:
-            return Response({"plans": [], "warnings": []})
+            return Response({"plans": [], "warnings": [], "failed_segment_count": 0})
 
         plans = calculate_travel_plans(tasks)
         warnings = [plan for plan in plans if plan["requires_attention"]]
-        logger.info("Travel plan result: plan_count=%d warning_count=%d", len(plans), len(warnings))
-        return Response({"plans": plans, "warnings": warnings})
+        failed_segment_count = getattr(plans, "failed_segment_count", 0)
+        logger.info(
+            "Travel plan result: plan_count=%d warning_count=%d failed_segment_count=%d",
+            len(plans),
+            len(warnings),
+            failed_segment_count,
+        )
+        return Response({
+            "plans": list(plans),
+            "warnings": warnings,
+            "failed_segment_count": failed_segment_count,
+        })
 
 
 class FavoriteLocationViewSet(viewsets.ModelViewSet):

@@ -4,7 +4,7 @@ import './ProductDashboard.css';
 import './ProductFeedback.css';
 import { describeApiError } from '../services/uiFeedback';
 
-export default function ProductDashboard({ tasks, plans = [], warnings, searchQuery, onSearchChange, notificationsEnabled, onToggleNotifications, onRefresh, onDeleteAccount }) {
+export default function ProductDashboard({ tasks, plans = [], warnings, failedSegmentCount = 0, searchQuery, onSearchChange, notificationsEnabled, onToggleNotifications, onRefresh, onDeleteAccount }) {
   const [isImporting, setIsImporting] = useState(false);
   const [feedback, setFeedback] = useState('');
   const fileInputRef = useRef(null);
@@ -83,6 +83,11 @@ export default function ProductDashboard({ tasks, plans = [], warnings, searchQu
         <label className="schedule-search">
           <span aria-hidden="true">⌕</span>
           <input value={searchQuery} onChange={(event) => onSearchChange(event.target.value)} placeholder="일정·장소 검색" aria-label="일정 검색" />
+          {searchQuery && (
+            <button type="button" className="schedule-search-clear" onClick={() => onSearchChange('')} aria-label="검색어 지우기">
+              ×
+            </button>
+          )}
         </label>
         <button type="button" className={`departure-alert-toggle${notificationsEnabled ? ' active' : ''}`} onClick={onToggleNotifications}>
           {notificationsEnabled ? '출발 알림 켜짐' : '출발 알림 켜기'}
@@ -94,6 +99,11 @@ export default function ProductDashboard({ tasks, plans = [], warnings, searchQu
         <button type="button" className="data-delete-action" onClick={deleteAccountData}>내 앱 데이터 삭제</button>
         <input ref={fileInputRef} type="file" accept=".ics,text/calendar" hidden onChange={importCalendar} />
       </div>
+      {failedSegmentCount > 0 && (
+        <div className="product-feedback" role="status" aria-live="polite">
+          {`일부 구간(${failedSegmentCount}건)의 이동시간을 계산하지 못했습니다. 잠시 후 새로고침하거나 지도에서 직접 확인해 주세요.`}
+        </div>
+      )}
       {feedback && <div className="product-feedback" role="status" aria-live="polite">{feedback}<button type="button" aria-label="메시지 닫기" onClick={() => setFeedback('')}>×</button></div>}
       <p className="product-dashboard-note">권장 출발은 앞으로 7일 안의 연속 일정 중 장소가 다른 경우 계산해요. 출발 알림은 현재 웹앱을 열어둔 동안 권장 출발 시각에 브라우저 알림으로 알려드려요. Google·Apple·Outlook 캘린더는 ICS 파일로 가져오거나 내보낼 수 있어요.</p>
     </section>
